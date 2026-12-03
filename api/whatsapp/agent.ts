@@ -56,6 +56,13 @@ function normalizeSlotLabel(value: unknown): string {
     : '';
 }
 
+function normalizeSlotModality(value: unknown): string {
+  const label = normalizeSlotLabel(value);
+  const withoutAccents = label.normalize('NFD').replace(/\p{M}/gu, '');
+  // Aceita as grafias conhecidas sem aproximar esportes diferentes.
+  return /^(?:beach tenis|beach tennis)$/.test(withoutAccents) ? 'beach tennis' : label;
+}
+
 export function matchesCourtLabel(
   slotCourtName: unknown,
   slotModality: unknown,
@@ -64,10 +71,11 @@ export function matchesCourtLabel(
 ): boolean {
   const slotName = normalizeSlotLabel(slotCourtName);
   const requestedName = normalizeSlotLabel(requestedCourtName);
-  const slotModalityLabel = normalizeSlotLabel(slotModality);
-  const requestedModalityLabel = normalizeSlotLabel(requestedModality);
+  const slotModalityLabel = normalizeSlotModality(slotModality);
+  const requestedModalityLabel = normalizeSlotModality(requestedModality);
+  const suffixIndex = slotName.lastIndexOf(' — ');
   const modalityMatches = slotModalityLabel === requestedModalityLabel
-    || slotName.endsWith(` — ${requestedModalityLabel}`);
+    || (suffixIndex !== -1 && normalizeSlotModality(slotName.slice(suffixIndex + 3)) === requestedModalityLabel);
   if (!slotName || !requestedName || !slotModalityLabel || !requestedModalityLabel || !modalityMatches) return false;
   if (slotName === requestedName) return true;
 
@@ -78,7 +86,9 @@ export function matchesCourtLabel(
   // O agente às vezes envia o rótulo completo exibido ao cliente:
   // "Quadra Demo 1 — Areia (Beach Tennis)". A API de disponibilidade
   // retorna o nome da quadra e a modalidade em campos separados.
-  return requestedName === normalizeSlotLabel(`${String(slotCourtName).trim()} (${String(slotModality).trim()})`);
+  const fullLabel = /^(.*) \(([^()]*)\)$/.exec(requestedName);
+  return fullLabel !== null && fullLabel[1] === slotName
+    && normalizeSlotModality(fullLabel[2]) === slotModalityLabel;
 }
 
 function isIsoDate(value: string): boolean {
